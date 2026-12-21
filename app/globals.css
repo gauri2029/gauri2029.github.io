@@ -1068,6 +1068,14 @@ body::after {
   pointer-events: none;
 }
 
+/* Pointer star + click dust: above content, never intercepts input */
+.pointer-fx {
+  position: fixed; inset: 0; z-index: 9999;
+  width: 100%; height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 /* ── FAINT DOT GRID OVERLAY ── */
 .dot-grid {
   position: fixed; inset: 0; z-index: -1;

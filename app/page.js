@@ -122,68 +122,143 @@ function useTilt() {
 }
 
 // ── STAR FIELD ────────────────────────────────────────────────────────────────
-// Plain <canvas> + requestAnimationFrame — no charting/animation library.
-// Held/slow drift while the boot sequence is up; the moment `booted` flips
-// true it releases a decaying hyperspace "warp" burst synchronized with the
-// cinematic content reveal, then settles into ambient drift with three
-// interaction responses:
-//   - pointer move nudges nearby stars outward AND throttle-emits a small
-//     fading trail (hover-capable, fine pointer only — touch gets neither)
-//   - scroll gives the drift a brief speed boost that decays back to baseline
-// All state lives in plain closures/refs (no React state in the hot path),
-// listeners are passive, and drawing is transform/opacity only. Respects
-// prefers-reduced-motion (draws one static frame, no listeners) and re-tints
-// itself for the active theme by reading data-theme each frame.
+// Static background stars: drawn once per resize / theme change, no animation
+// loop, so the background stays calm while reading. Sits behind the content.
 
-function StarField({ booted }) {
+function StarField() {
   const canvasRef = useRef(null);
-  const bootedRef = useRef(booted);
-
-  useEffect(() => { bootedRef.current = booted; }, [booted]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-
+    const STAR_COUNT = 110;
     let w = 0;
     let h = 0;
     let stars = [];
-    let fieldStars = [];
-    let bursts = [];
-    let scrollBoost = 0;
-    let warpBoost = 0;
-    let wasBooted = bootedRef.current;
-    let lastTrailAt = 0;
-    const pointer = { x: -9999, y: -9999, active: false };
-    const STAR_COUNT = 150;
-    // A second, static layer spread evenly across the whole canvas. The
-    // hyperspace stars above use a perspective projection that naturally
-    // clusters near the vanishing point (center) — most of a star's life is
-    // spent at large z, which projects close to center — so on its own it
-    // reads as "stars in the middle, empty at the edges". This layer fixes
-    // that by covering corners/sides uniformly, independent of the drift.
-    const FIELD_STAR_COUNT = 100;
-    const BOOT_SPEED = 0.2;
-    const BASE_SPEED = 1.6;
-    const MAX_BURST = 90;
-    const TRAIL_INTERVAL_MS = 45;
 
-    const makeStar = () => ({
-      x: (Math.random() - 0.5) * w,
-      y: (Math.random() - 0.5) * h,
-      z: Math.random() * w,
-    });
+    const draw = () => {
+      ctx.clearRect(0, 0, w, h);
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      ctx.fillStyle = dark ? 'rgb(226,232,255)' : 'rgb(124,58,237)';
+      for (const s of stars) {
+        ctx.globalAlpha = s.a;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
 
-    const makeFieldStar = () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      r: 0.4 + Math.random() * 1.1,
-      baseAlpha: 0.15 + Math.random() * 0.35,
-      phase: Math.random() * Math.PI * 2,
-    });
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nw = canvas.offsetWidth;
+      // mobile address-bar show/hide only changes height; don't reshuffle stars for it
+      const widthChanged = nw !== w;
+      w = nw;
+      h = canvas.offsetHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (widthChanged || !stars.length) {
+        stars = Array.from({ length: STAR_COUNT }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 0.4 + Math.random() * 1.1,
+          a: 0.15 + Math.random() * 0.3,
+        }));
+      }
+      draw();
+    };
+    resize();
+
+    window.addEventListener('resize', resize);
+    const themeObserver = new MutationObserver(draw);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    return () => {
+      themeObserver.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return <canvas className="starfield" ref={canvasRef} aria-hidden="true" />;
+}
+
+// ── POINTER FX ────────────────────────────────────────────────────────────────
+// A small star that follows the pointer, plus a short burst of star dust on
+// click. Lives on its own transparent layer above the content (it never
+// intercepts clicks) so it stays visible over cards and images. Only animates
+// while dust is fading; hover-capable fine pointers only, and off entirely
+// with prefers-reduced-motion.
+
+function drawStar(ctx, x, y, r) {
+  // four-point sparkle
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
+}
+
+function PointerFx() {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const enabled =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!enabled) return undefined;
+
+    const ctx = canvas.getContext('2d');
+    const DUST_COUNT = 16;
+    let w = 0;
+    let h = 0;
+    let dust = [];
+    let raf = null;
+    const pointer = { x: 0, y: 0, active: false };
+
+    const draw = () => {
+      raf = null;
+      ctx.clearRect(0, 0, w, h);
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      ctx.fillStyle = dark ? 'rgb(226,232,255)' : 'rgb(124,58,237)';
+
+      if (dust.length) {
+        const next = [];
+        for (const d of dust) {
+          d.x += d.vx;
+          d.y += d.vy;
+          d.vx *= 0.94;
+          d.vy *= 0.94;
+          d.life -= 0.025;
+          if (d.life > 0) {
+            ctx.globalAlpha = d.life;
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, d.size * d.life, 0, Math.PI * 2);
+            ctx.fill();
+            next.push(d);
+          }
+        }
+        dust = next;
+      }
+
+      if (pointer.active) {
+        ctx.globalAlpha = 0.9;
+        drawStar(ctx, pointer.x, pointer.y, 7);
+      }
+      ctx.globalAlpha = 1;
+
+      if (dust.length) schedule();
+    };
+
+    const schedule = () => {
+      if (raf === null) raf = requestAnimationFrame(draw);
+    };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -192,163 +267,53 @@ function StarField({ booted }) {
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: STAR_COUNT }, makeStar);
-      fieldStars = Array.from({ length: FIELD_STAR_COUNT }, makeFieldStar);
+      schedule();
     };
     resize();
 
-    // small trail puffs from pointer movement — not a full burst, just 1-2
-    // quick-fading dots per emission, throttled and capped.
-    const spawnTrail = (x, y) => {
-      const count = 2;
-      for (let i = 0; i < count; i++) {
-        bursts.push({
-          x: x + (Math.random() - 0.5) * 6,
-          y: y + (Math.random() - 0.5) * 6,
-          vx: (Math.random() - 0.5) * 0.6,
-          vy: (Math.random() - 0.5) * 0.6,
+    const onMove = (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.active = true;
+      schedule();
+    };
+    const onLeave = () => { pointer.active = false; schedule(); };
+    const onClick = (e) => {
+      for (let i = 0; i < DUST_COUNT; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.6 + Math.random() * 2.2;
+        dust.push({
+          x: e.clientX,
+          y: e.clientY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
           life: 1,
-          size: 1 + Math.random() * 1.2,
+          size: 1 + Math.random() * 1.6,
         });
       }
-      if (bursts.length > MAX_BURST) bursts = bursts.slice(bursts.length - MAX_BURST);
+      schedule();
     };
-
-    const draw = () => {
-      ctx.clearRect(0, 0, w, h);
-      const cx = w / 2;
-      const cy = h / 2;
-      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      const starColor = dark ? '226,232,255' : '124,58,237';
-      ctx.fillStyle = `rgba(${starColor},0.9)`;
-
-      // static field layer first (behind the hyperspace stars), evenly
-      // covering the whole canvas including edges/corners
-      const t = reduceMotion ? 0 : performance.now() / 1000;
-      for (const fs of fieldStars) {
-        const alpha = reduceMotion ? fs.baseAlpha : fs.baseAlpha + 0.12 * Math.sin(t * 0.6 + fs.phase);
-        ctx.globalAlpha = Math.max(0.05, alpha);
-        ctx.beginPath();
-        ctx.arc(fs.x, fs.y, fs.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-
-      // boot -> revealed transition: release a decaying warp burst exactly
-      // once, synchronized with the cinematic content reveal.
-      if (!wasBooted && bootedRef.current) {
-        warpBoost = 30;
-        wasBooted = true;
-      }
-
-      const speed = wasBooted ? BASE_SPEED + scrollBoost + warpBoost : BOOT_SPEED;
-      scrollBoost *= 0.92;
-      warpBoost *= 0.91;
-
-      for (const s of stars) {
-        if (!reduceMotion) {
-          s.z -= speed;
-          if (s.z <= 1) Object.assign(s, makeStar(), { z: w });
-        }
-        const k = 128 / s.z;
-        let sx = s.x * k + cx;
-        let sy = s.y * k + cy;
-        if (sx < 0 || sx > w || sy < 0 || sy > h) continue;
-
-        if (pointer.active) {
-          const dx = sx - pointer.x;
-          const dy = sy - pointer.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          const radius = 110;
-          if (dist < radius && dist > 0.01) {
-            const push = ((radius - dist) / radius) * 18;
-            sx += (dx / dist) * push;
-            sy += (dy / dist) * push;
-          }
-        }
-
-        const size = Math.max(0.4, (1 - s.z / w) * 2.2);
-        ctx.globalAlpha = Math.max(0.12, 1 - s.z / w);
-        ctx.beginPath();
-        ctx.arc(sx, sy, size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (bursts.length) {
-        const next = [];
-        for (const b of bursts) {
-          b.x += b.vx;
-          b.y += b.vy;
-          b.vx *= 0.96;
-          b.vy *= 0.96;
-          b.life -= 0.035;
-          if (b.life > 0) {
-            ctx.globalAlpha = b.life;
-            ctx.beginPath();
-            ctx.arc(b.x, b.y, b.size * b.life, 0, Math.PI * 2);
-            ctx.fill();
-            next.push(b);
-          }
-        }
-        bursts = next;
-      }
-      ctx.globalAlpha = 1;
-    };
-
-    let raf = null;
-    if (reduceMotion) {
-      draw();
-    } else {
-      const tick = () => { draw(); raf = requestAnimationFrame(tick); };
-      raf = requestAnimationFrame(tick);
-    }
 
     window.addEventListener('resize', resize);
-
-    let onMove;
-    let onLeave;
-    if (!reduceMotion && canHover) {
-      onMove = (e) => {
-        pointer.x = e.clientX;
-        pointer.y = e.clientY;
-        pointer.active = true;
-        const now = performance.now();
-        if (now - lastTrailAt > TRAIL_INTERVAL_MS) {
-          lastTrailAt = now;
-          spawnTrail(e.clientX, e.clientY);
-        }
-      };
-      onLeave = () => { pointer.active = false; };
-      window.addEventListener('mousemove', onMove, { passive: true });
-      window.addEventListener('mouseleave', onLeave, { passive: true });
-    }
-
-    let onScroll;
-    if (!reduceMotion) {
-      let lastY = window.scrollY;
-      onScroll = () => {
-        const y = window.scrollY;
-        scrollBoost = Math.min(6, scrollBoost + Math.abs(y - lastY) * 0.06);
-        lastY = y;
-      };
-      window.addEventListener('scroll', onScroll, { passive: true });
-    }
+    window.addEventListener('mousemove', onMove, { passive: true });
+    document.documentElement.addEventListener('mouseleave', onLeave, { passive: true });
+    window.addEventListener('click', onClick, { passive: true });
 
     return () => {
-      if (raf) cancelAnimationFrame(raf);
+      if (raf !== null) cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
-      if (onMove) window.removeEventListener('mousemove', onMove);
-      if (onLeave) window.removeEventListener('mouseleave', onLeave);
-      if (onScroll) window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('mousemove', onMove);
+      document.documentElement.removeEventListener('mouseleave', onLeave);
+      window.removeEventListener('click', onClick);
     };
   }, []);
 
-  return <canvas className="starfield" ref={canvasRef} aria-hidden="true" />;
+  return <canvas className="pointer-fx" ref={canvasRef} aria-hidden="true" />;
 }
 
 // ── MOTION LAYER ──────────────────────────────────────────────────────────────
 
-function MotionLayer({ booted }) {
+function MotionLayer() {
   useEffect(() => {
     const navbar = document.querySelector('.navbar');
     const onScroll = () => {
@@ -387,7 +352,8 @@ function MotionLayer({ booted }) {
 
   return (
     <>
-      <StarField booted={booted} />
+      <StarField />
+      <PointerFx />
       <div className="dot-grid" aria-hidden="true" />
     </>
   );
@@ -933,7 +899,7 @@ export default function Page() {
 
         <div className={`mode-flash${flash ? ' active' : ''}`} aria-hidden="true" />
 
-        <MotionLayer booted={booted} />
+        <MotionLayer />
         <Navbar mode={mode} updateMode={handleModeChange} />
         <main>
           <Hero />
