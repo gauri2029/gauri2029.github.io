@@ -3,7 +3,7 @@ import './globals.css';
 export const metadata = {
   metadataBase: new URL('https://www.gaurimarkandey.com'),
   title: 'Gauri Markandey',
-  description: 'Software Engineer with full-stack and cloud experience.',
+  description: 'Software Engineer building production full-stack applications, multi-agent workflows, and RAG systems.',
   icons: { icon: '/favicon.svg' },
 };
 

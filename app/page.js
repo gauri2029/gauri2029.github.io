@@ -397,7 +397,13 @@ function MotionLayer({ booted }) {
 
 const EXPERIENCE = [
   {
-    role: 'Software Developer',
+    role: 'Software Engineer',
+    company: 'Heartland Community Network (Adtua)',
+    location: 'Remote, USA',
+    period: 'Sep 2026 - Present',
+  },
+  {
+    role: 'Software Engineer',
     company: 'Cyberinfrastructure for Network Science Center (CNS)',
     location: 'Bloomington, IN',
     period: 'Jan 2025 - Jan 2026',
@@ -410,29 +416,12 @@ const EXPERIENCE = [
   },
 ];
 
-const PINNED_REPOS = [
-  {
-    name: 'hra-ui',
-    org: 'hubmapconsortium/hra-ui',
-    link: 'https://github.com/hubmapconsortium/hra-ui',
-    desc: 'A large-scale Angular + TypeScript UI platform powering the NIH-funded Human Reference Atlas, helping researchers explore and interact with complex biomedical data.',
-    stack: ['Angular', 'TypeScript', 'RxJS'],
-  },
-  {
-    name: 'F1-Data-Analysis-Dashboard',
-    org: 'gauri2029/F1-Data-Analysis-Dashboard',
-    link: 'https://github.com/gauri2029/F1-Data-Analysis-Dashboard',
-    desc: 'A Formula 1 analytics dashboard built with Python, Flask, and Plotly that turns race telemetry into interactive insights on pace, strategy, qualifying, and performance.',
-    stack: ['Python', 'Flask', 'Plotly'],
-  },
-];
-
 const SKILL_CATEGORIES = [
   {
     name: 'Languages',
     color: 'var(--cyan)',
     grad: 'var(--grad-ct)',
-    skills: ['TypeScript', 'JavaScript', 'Python', 'Java', 'SQL', 'Go', 'PHP'],
+    skills: ['TypeScript', 'JavaScript', 'Python', 'Java', 'SQL', 'Pydantic', 'Go', 'PHP'],
   },
   {
     name: 'Frontend',
@@ -444,32 +433,39 @@ const SKILL_CATEGORIES = [
     name: 'Backend & APIs',
     color: 'var(--teal)',
     grad: 'var(--grad-tv)',
-    skills: ['Node.js', 'Express.js', 'Spring Boot', 'REST APIs', 'GraphQL', 'FastAPI', 'Flask', 'Django'],
+    skills: ['Node.js', 'Express.js', 'FastAPI', 'Spring Boot', 'REST APIs', 'API Integrations', 'OAuth 2.0', 'SSE', 'GraphQL', 'Flask', 'Django'],
   },
   {
-    name: 'Data & AI',
+    name: 'AI & Agents',
     color: 'var(--violet)',
     grad: 'var(--grad-cv)',
-    skills: ['PostgreSQL', 'MongoDB', 'Redis', 'Kafka', 'MySQL', 'SQL Server', 'RAG', 'LLM Integration', 'OpenAI API'],
+    skills: ['Applied AI', 'Generative AI', 'Claude', 'Gemini', 'OpenAI API', 'LangGraph', 'AI Agents', 'Multi-Agent Systems', 'Agent Orchestration', 'RAG', 'LLM Integration', 'Prompt Engineering', 'Tool/Function Calling', 'MCP', 'Structured Outputs', 'Human-in-the-Loop', 'LLM Evaluation', 'AI Guardrails'],
+  },
+  {
+    name: 'Data',
+    color: 'var(--coral)',
+    grad: 'var(--grad-ac)',
+    skills: ['PostgreSQL', 'Supabase', 'SQL Server', 'MySQL', 'MongoDB', 'Redis', 'Kafka', 'ChromaDB', 'Vector Databases', 'Embeddings', 'Semantic Search', 'Document Ingestion'],
   },
   {
     name: 'Cloud & DevOps',
     color: 'var(--amber)',
     grad: 'var(--grad-ac)',
-    skills: ['AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform', 'GitHub Actions', 'CI/CD', 'Prometheus', 'Grafana'],
+    skills: ['AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform', 'GitHub Actions', 'Azure DevOps', 'CI/CD', 'Linux', 'Prometheus', 'Grafana'],
   },
   {
     name: 'Testing & Tooling',
     color: 'var(--green)',
     grad: 'var(--grad-gt)',
-    skills: ['Jest', 'React Testing Library', 'Playwright', 'Selenium', 'Git', 'Cursor', 'GitHub Copilot'],
+    skills: ['pytest', 'Jest', 'Vitest', 'Playwright', 'Supertest', 'Selenium', 'React Testing Library', 'Git', 'Cursor', 'GitHub Copilot'],
   },
 ];
 
 // Strongest/most-used technologies — rendered as emphasized pills.
 const CORE_SKILLS = new Set([
   'TypeScript', 'JavaScript', 'Python', 'React', 'Next.js', 'Angular',
-  'Node.js', 'Spring Boot', 'AWS', 'Docker', 'PostgreSQL', 'LLM Integration',
+  'Node.js', 'FastAPI', 'Spring Boot', 'AWS', 'Docker', 'PostgreSQL',
+  'LLM Integration', 'RAG', 'LangGraph', 'Multi-Agent Systems', 'LLM Evaluation', 'Claude',
 ]);
 
 const EDUCATION = [
@@ -477,10 +473,11 @@ const EDUCATION = [
     school: 'Indiana University Bloomington',
     degree: 'M.S. in Computer Science',
     period: 'Aug 2024 - May 2026',
+    gpa: '3.7 / 4.0',
     courses: ['Cloud Computing', 'Computer Networks', 'Software Engineering', 'Applied Algorithms', 'Applied Machine Learning'],
   },
   {
-    school: 'Savitribai Phule Pune University',
+    school: 'University of Pune',
     degree: 'B.E. in Computer Engineering · Honors in Data Science & Machine Learning',
     period: 'May 2018 - May 2022',
     gpa: '3.8 / 4.0',
@@ -494,15 +491,15 @@ const BOOT_LINES = [
   { text: 'GAURI_MARKANDEY_SYS  v4.2.0', cls: 'bright' },
   { text: '─────────────────────────────', cls: '' },
   { text: 'Booting...', cls: '' },
-  { text: '[OK] React · Angular · TypeScript', cls: 'green' },
-  { text: '[OK] AWS ECS · Docker · Kubernetes', cls: 'green' },
-  { text: '[OK] Spring Boot · Node.js · .NET', cls: 'green' },
+  { text: '[OK] Python · TypeScript · React', cls: 'green' },
+  { text: '[OK] FastAPI · Node.js · PostgreSQL', cls: 'green' },
+  { text: '[OK] Docker · Kubernetes · CI/CD', cls: 'green' },
   { text: '', cls: '' },
-  { text: '[MOD] design-system.ko', cls: 'purple' },
-  { text: '[MOD] wcag-a11y.ko', cls: 'purple' },
+  { text: '[MOD] multi-agent.ko', cls: 'purple' },
+  { text: '[MOD] llm-evals.ko', cls: 'purple' },
   { text: '[MOD] rag-pipeline.ko', cls: 'purple' },
   { text: '', cls: '' },
-  { text: '[OK] experience=3yrs scope=full-stack+cloud', cls: 'green' },
+  { text: '[OK] experience=3yrs scope=full-stack+ai', cls: 'green' },
   { text: '', cls: '' },
   { text: '$ exec portfolio --mode=impress', cls: 'bright' },
 ];
@@ -623,9 +620,10 @@ function Hero() {
 
             <p className="hero-tagline">
               <strong>Software Engineer</strong> with{" "}
-              <strong>3 years of experience</strong> building polished user
-              interfaces, scalable full-stack applications, and reliable
-              cloud-native systems.
+              <strong>3 years of experience</strong> building production
+              full-stack applications with Python, TypeScript, React, and
+              PostgreSQL. I work on customer-facing engineering, multi-agent
+              workflows, RAG, LLM evaluation, and human-in-the-loop automation.
             </p>
 
             <div className="hero-cta">
@@ -659,10 +657,10 @@ function Hero() {
               <span className="hero-avatar-orbit-dot dot-a" />
               <span className="hero-avatar-orbit-dot dot-b" />
             </div>
-            <div className="hero-badge hero-badge-tl">React</div>
-            <div className="hero-badge hero-badge-tr">Spring Boot</div>
-            <div className="hero-badge hero-badge-bl">TypeScript</div>
-            <div className="hero-badge hero-badge-br">AWS</div>
+            <div className="hero-badge hero-badge-tl">Python</div>
+            <div className="hero-badge hero-badge-tr">LangGraph</div>
+            <div className="hero-badge hero-badge-bl">React</div>
+            <div className="hero-badge hero-badge-br">PostgreSQL</div>
             <img
               src="/avatar.png"
               alt="Gauri Markandey - software engineer"
@@ -799,32 +797,6 @@ function ProjectCard({ proj, reverse }) {
         )}
       </div>
     </div>
-  );
-}
-
-// ── PINNED REPO CARD ──────────────────────────────────────────────────────────
-
-function PinnedCard({ repo }) {
-  const tilt = useTilt();
-  return (
-    <a
-      href={repo.link}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="pinned-card glass-card tilt-card"
-      onMouseMove={tilt.onMouseMove}
-      onMouseLeave={tilt.onMouseLeave}
-    >
-      <div className="pinned-top-row">
-        <span className="pinned-org">{repo.org}</span>
-        <span className="pinned-link-icon" aria-hidden="true">↗</span>
-      </div>
-      <div className="pinned-name">{repo.name}</div>
-      <p className="pinned-desc">{repo.desc}</p>
-      <div className="pinned-stack">
-        {repo.stack.map((t) => <span key={t} className="tag">{t}</span>)}
-      </div>
-    </a>
   );
 }
 
@@ -993,13 +965,15 @@ export default function Page() {
               ))}
             </div>
 
-            <h3 className="subsection-title fade-up">More on GitHub</h3>
-            <div className="pinned-grid">
-              {PINNED_REPOS.map((repo, i) => (
-                <div key={repo.org} className="fade-up" style={{ transitionDelay: `${i * 0.12}s` }}>
-                  <PinnedCard repo={repo} />
-                </div>
-              ))}
+            <div className="fade-up" style={{ display: 'flex', justifyContent: 'center', marginTop: 40 }}>
+              <a
+                href="https://github.com/gauri2029"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost"
+              >
+                More projects on GitHub ↗
+              </a>
             </div>
           </section>
 
