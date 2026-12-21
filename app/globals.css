@@ -1068,7 +1068,7 @@ body::after {
   pointer-events: none;
 }
 
-/* Pointer star + click dust: above content, never intercepts input */
+/* Pointer trail + click dust: above content, never intercepts input */
 .pointer-fx {
   position: fixed; inset: 0; z-index: 9999;
   width: 100%; height: 100%;

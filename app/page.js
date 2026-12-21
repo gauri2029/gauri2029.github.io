@@ -122,8 +122,13 @@ function useTilt() {
 }
 
 // ── STAR FIELD ────────────────────────────────────────────────────────────────
-// Static background stars: drawn once per resize / theme change, no animation
-// loop, so the background stays calm while reading. Sits behind the content.
+// Calm, slowly-alive background behind the content:
+//   - a denser field of small stars in three depth layers that drift upward
+//     very slowly (nearer layers a little faster, for subtle parallax)
+//   - gentle twinkle on a fraction of the stars
+//   - a rare, faint shooting star every ~10-20s
+// Everything stays low-opacity so it never competes with the text. With
+// prefers-reduced-motion it draws one static frame and stops.
 
 function StarField() {
   const canvasRef = useRef(null);
@@ -132,23 +137,109 @@ function StarField() {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d');
-    const STAR_COUNT = 110;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // speed is px per second for each depth layer
+    const LAYERS = [
+      { speed: 2, rMin: 0.3, rMax: 0.8, aMin: 0.12, aMax: 0.28 },
+      { speed: 4, rMin: 0.5, rMax: 1.1, aMin: 0.18, aMax: 0.36 },
+      { speed: 7, rMin: 0.8, rMax: 1.5, aMin: 0.25, aMax: 0.45 },
+    ];
     let w = 0;
     let h = 0;
     let stars = [];
+    let shooting = null;
+    let nextShootAt = 0;
+    let last = 0;
+    let raf = null;
+    let dark = document.documentElement.getAttribute('data-theme') === 'dark';
 
-    const draw = () => {
+    const makeStars = () => {
+      // scale count with screen area: roughly 860 on a 1440x900 screen
+      const count = Math.round(Math.min(1100, Math.max(400, (w * h) / 1500)));
+      stars = Array.from({ length: count }, () => {
+        const layer = Math.random() < 0.55 ? 0 : Math.random() < 0.7 ? 1 : 2;
+        const L = LAYERS[layer];
+        return {
+          x: Math.random() * w,
+          y: Math.random() * h,
+          layer,
+          r: L.rMin + Math.random() * (L.rMax - L.rMin),
+          a: L.aMin + Math.random() * (L.aMax - L.aMin),
+          twinkle: Math.random() < 0.35,
+          phase: Math.random() * Math.PI * 2,
+          tSpeed: 0.6 + Math.random() * 1.4,
+        };
+      });
+    };
+
+    const scheduleShoot = (now) => { nextShootAt = now + 10000 + Math.random() * 10000; };
+
+    const draw = (now) => {
+      // cap dt so returning to a background tab doesn't jump the stars
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+      last = now;
+      const t = now / 1000;
       ctx.clearRect(0, 0, w, h);
-      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      ctx.fillStyle = dark ? 'rgb(226,232,255)' : 'rgb(124,58,237)';
+      const rgb = dark ? '226,232,255' : '124,58,237';
+      ctx.fillStyle = `rgb(${rgb})`;
+
       for (const s of stars) {
-        ctx.globalAlpha = s.a;
+        if (!reduceMotion) {
+          s.y -= LAYERS[s.layer].speed * dt;
+          if (s.y < -2) { s.y = h + 2; s.x = Math.random() * w; }
+        }
+        let a = s.a;
+        if (s.twinkle && !reduceMotion) a *= 0.55 + 0.45 * Math.sin(t * s.tSpeed + s.phase);
+        ctx.globalAlpha = Math.max(0.04, a);
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      if (!reduceMotion) {
+        if (!shooting && now >= nextShootAt) {
+          const dir = Math.random() < 0.5 ? 1 : -1; // 1 = left-to-right
+          const slope = Math.tan(0.35 + Math.random() * 0.25);
+          shooting = {
+            x: dir === 1 ? Math.random() * w * 0.5 : w * 0.5 + Math.random() * w * 0.5,
+            y: Math.random() * h * 0.4,
+            vx: dir * 520,
+            vy: 520 * slope,
+            life: 1,
+          };
+        }
+        if (shooting) {
+          const sh = shooting;
+          sh.x += sh.vx * dt;
+          sh.y += sh.vy * dt;
+          sh.life -= dt * 1.1;
+          if (sh.life <= 0 || sh.x < -50 || sh.x > w + 50 || sh.y > h + 50) {
+            shooting = null;
+            scheduleShoot(now);
+          } else {
+            const len = 0.16; // tail length, in seconds of travel
+            const tx = sh.x - sh.vx * len;
+            const ty = sh.y - sh.vy * len;
+            const fade = Math.sin(Math.PI * sh.life); // ease in and out
+            const grad = ctx.createLinearGradient(sh.x, sh.y, tx, ty);
+            grad.addColorStop(0, `rgba(${rgb},${0.55 * fade})`);
+            grad.addColorStop(1, `rgba(${rgb},0)`);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 1.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sh.x, sh.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+          }
+        }
+      }
       ctx.globalAlpha = 1;
     };
+
+    const tick = (now) => { draw(now); raf = requestAnimationFrame(tick); };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -160,23 +251,25 @@ function StarField() {
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (widthChanged || !stars.length) {
-        stars = Array.from({ length: STAR_COUNT }, () => ({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          r: 0.4 + Math.random() * 1.1,
-          a: 0.15 + Math.random() * 0.3,
-        }));
-      }
-      draw();
+      if (widthChanged || !stars.length) makeStars();
+      if (reduceMotion) draw(performance.now());
     };
     resize();
 
-    window.addEventListener('resize', resize);
-    const themeObserver = new MutationObserver(draw);
+    const themeObserver = new MutationObserver(() => {
+      dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (reduceMotion) draw(performance.now());
+    });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    window.addEventListener('resize', resize);
+
+    if (!reduceMotion) {
+      scheduleShoot(performance.now() - 6000); // first one a few seconds in
+      raf = requestAnimationFrame(tick);
+    }
 
     return () => {
+      if (raf !== null) cancelAnimationFrame(raf);
       themeObserver.disconnect();
       window.removeEventListener('resize', resize);
     };
@@ -186,11 +279,11 @@ function StarField() {
 }
 
 // ── POINTER FX ────────────────────────────────────────────────────────────────
-// A small star that follows the pointer, plus a short burst of star dust on
-// click. Lives on its own transparent layer above the content (it never
+// A fading trail of tiny stars behind the pointer, plus a burst of star dust
+// on click. Lives on its own transparent layer above the content (it never
 // intercepts clicks) so it stays visible over cards and images. Only animates
-// while dust is fading; hover-capable fine pointers only, and off entirely
-// with prefers-reduced-motion.
+// while particles are alive; hover-capable fine pointers only, and off
+// entirely with prefers-reduced-motion.
 
 function drawStar(ctx, x, y, r) {
   // four-point sparkle
@@ -216,11 +309,18 @@ function PointerFx() {
 
     const ctx = canvas.getContext('2d');
     const DUST_COUNT = 16;
+    const MAX_PARTICLES = 160;
+    const TRAIL_INTERVAL_MS = 40;
     let w = 0;
     let h = 0;
-    let dust = [];
+    let particles = [];
     let raf = null;
-    const pointer = { x: 0, y: 0, active: false };
+    let lastTrailAt = 0;
+
+    const push = (p) => {
+      particles.push(p);
+      if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
+    };
 
     const draw = () => {
       raf = null;
@@ -228,32 +328,28 @@ function PointerFx() {
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
       ctx.fillStyle = dark ? 'rgb(226,232,255)' : 'rgb(124,58,237)';
 
-      if (dust.length) {
-        const next = [];
-        for (const d of dust) {
-          d.x += d.vx;
-          d.y += d.vy;
-          d.vx *= 0.94;
-          d.vy *= 0.94;
-          d.life -= 0.025;
-          if (d.life > 0) {
-            ctx.globalAlpha = d.life;
-            ctx.beginPath();
-            ctx.arc(d.x, d.y, d.size * d.life, 0, Math.PI * 2);
-            ctx.fill();
-            next.push(d);
-          }
+      const next = [];
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= p.drag;
+        p.vy *= p.drag;
+        p.life -= p.decay;
+        if (p.life <= 0) continue;
+        ctx.globalAlpha = p.life * p.alpha;
+        if (p.sparkle) {
+          drawStar(ctx, p.x, p.y, p.size * (0.5 + 0.5 * p.life));
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+          ctx.fill();
         }
-        dust = next;
+        next.push(p);
       }
-
-      if (pointer.active) {
-        ctx.globalAlpha = 0.9;
-        drawStar(ctx, pointer.x, pointer.y, 7);
-      }
+      particles = next;
       ctx.globalAlpha = 1;
 
-      if (dust.length) schedule();
+      if (particles.length) schedule();
     };
 
     const schedule = () => {
@@ -272,23 +368,42 @@ function PointerFx() {
     resize();
 
     const onMove = (e) => {
-      pointer.x = e.clientX;
-      pointer.y = e.clientY;
-      pointer.active = true;
+      const now = performance.now();
+      if (now - lastTrailAt < TRAIL_INTERVAL_MS) return;
+      lastTrailAt = now;
+      for (let i = 0; i < 2; i++) {
+        const sparkle = Math.random() < 0.3;
+        push({
+          x: e.clientX + (Math.random() - 0.5) * 6,
+          y: e.clientY + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: (Math.random() - 0.5) * 0.6 + 0.15, // drift down a touch
+          drag: 0.96,
+          life: 1,
+          decay: 0.035,
+          alpha: 0.85,
+          size: sparkle ? 3 + Math.random() * 2 : 1 + Math.random() * 1.2,
+          sparkle,
+        });
+      }
       schedule();
     };
-    const onLeave = () => { pointer.active = false; schedule(); };
     const onClick = (e) => {
       for (let i = 0; i < DUST_COUNT; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = 0.6 + Math.random() * 2.2;
-        dust.push({
+        const sparkle = Math.random() < 0.25;
+        push({
           x: e.clientX,
           y: e.clientY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
+          drag: 0.94,
           life: 1,
-          size: 1 + Math.random() * 1.6,
+          decay: 0.025,
+          alpha: 1,
+          size: sparkle ? 3 + Math.random() * 2.5 : 1 + Math.random() * 1.6,
+          sparkle,
         });
       }
       schedule();
@@ -296,14 +411,12 @@ function PointerFx() {
 
     window.addEventListener('resize', resize);
     window.addEventListener('mousemove', onMove, { passive: true });
-    document.documentElement.addEventListener('mouseleave', onLeave, { passive: true });
     window.addEventListener('click', onClick, { passive: true });
 
     return () => {
       if (raf !== null) cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', onMove);
-      document.documentElement.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('click', onClick);
     };
   }, []);
